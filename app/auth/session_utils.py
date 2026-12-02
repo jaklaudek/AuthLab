@@ -122,6 +122,12 @@ def login_required(view: F) -> F:
     @wraps(view)
     def wrapped(*args, **kwargs):
         if get_current_user() is None:
+            from app.audit import RESULT_FAILURE, log_event
+
+            log_event(
+                "access_denied", RESULT_FAILURE,
+                f"Brak uwierzytelnienia: {request.method} {request.path}",
+            )
             return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
 
@@ -134,6 +140,13 @@ def enforce_idle_timeout():
     if not session_idle_expired():
         return None
 
+    from app.audit import RESULT_SUCCESS, log_event
+
+    log_event(
+        "session_timeout", RESULT_SUCCESS,
+        "Sesja zakończona z powodu bezczynności",
+        user=str(session.get("login") or "anonymous"),
+    )
     logout_user()
     if hasattr(g, "current_user"):
         g.current_user = None

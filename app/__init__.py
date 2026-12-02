@@ -8,7 +8,7 @@ from flask import Flask, render_template
 from app.config import Config
 from app.extensions import csrf, db, migrate
 
-__version__ = "0.9.0"
+__version__ = "1.0.0"
 
 
 def create_app(config_object: type | str | None = None) -> Flask:
@@ -27,12 +27,14 @@ def create_app(config_object: type | str | None = None) -> Flask:
 
     from app import models  # noqa: F401
     from app.admin import admin_bp
+    from app.audit.routes import bp as audit_bp
     from app.auth import auth_bp
     from app.security import security_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(security_bp)
+    app.register_blueprint(audit_bp)
 
     @app.context_processor
     def inject_globals():
@@ -61,7 +63,30 @@ def create_app(config_object: type | str | None = None) -> Flask:
 
     @app.errorhandler(403)
     def forbidden(_error):
+        from flask import request
+
+        from app.audit import RESULT_FAILURE, log_event
+
+        log_event(
+            "access_denied", RESULT_FAILURE,
+            f"Brak uprawnień: {request.method} {request.path} (endpoint: {request.endpoint})",
+        )
         return render_template("errors/403.html"), 403
+
+    from flask_wtf.csrf import CSRFError
+
+    @app.errorhandler(CSRFError)
+    def csrf_failed(error):
+        from flask import request
+
+        from app.audit import RESULT_FAILURE, log_event
+
+        log_event(
+            "access_denied", RESULT_FAILURE,
+            f"Odrzucono żądanie bez poprawnego tokenu CSRF: {request.method} {request.path} "
+            f"({error.description})",
+        )
+        return error.description, 400
 
     @app.get("/health")
     def health():

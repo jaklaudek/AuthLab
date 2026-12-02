@@ -40,9 +40,23 @@ class Config:
     DEFAULT_CAPTCHA_ENABLED = True
 
     TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "1x00000000000000000000AA")
-    TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "1x0000000000000000000000000AA")
+    TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "1x0000000000000000000000000000000AA")
 
     CANARY_WEBHOOK_URL = os.environ.get("CANARY_WEBHOOK_URL", "")
+    CANARY_INBOUND_SECRET = os.environ.get("CANARY_INBOUND_SECRET", "")
+
+    # moduł 3: dziennik zdarzeń i alerty e-mail
+    AUDIT_LOG_DIR = os.environ.get("AUDIT_LOG_DIR", "")
+
+    SMTP_HOST = os.environ.get("SMTP_HOST", "")
+    SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+    SMTP_USER = os.environ.get("SMTP_USER", "")
+    SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+    SMTP_STARTTLS = os.environ.get("SMTP_STARTTLS", "1") == "1"
+    SMTP_SSL = os.environ.get("SMTP_SSL", "0") == "1"
+    ALERT_EMAIL_FROM = os.environ.get("ALERT_EMAIL_FROM", "authlab@localhost")
+    ALERT_EMAIL_TO = os.environ.get("ALERT_EMAIL_TO", "admin@localhost")
+    ALERT_OUTBOX_DIR = os.environ.get("ALERT_OUTBOX_DIR", "")
 
     ADMIN_LOGIN = "ADMIN"
     APP_DISPLAY_NAME = os.environ.get("APP_DISPLAY_NAME", "AuthLab")

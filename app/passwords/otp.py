@@ -76,6 +76,17 @@ def consume_otp(login: str, code: str) -> OtpAuthResult:
     from app.auth.constants import DUMMY_PASSWORD_HASH
 
     user = User.query.filter_by(login=normalized_login).one_or_none()
+    if user is not None and user.is_honeytoken:
+        from app.security.honeytokens import trigger_canary
+
+        verify_password(DUMMY_PASSWORD_HASH, normalized_code or "")
+        trigger_canary(
+            "honeytoken_account",
+            token_name=user.login,
+            details=f"Próba logowania kodem OTP na konto-pułapkę: {normalized_login}",
+        )
+        return OtpAuthResult(ok=False, error=neutral)
+
     if user is None or not user.is_active:
         verify_password(DUMMY_PASSWORD_HASH, normalized_code or "")
         return OtpAuthResult(ok=False, error=neutral)

@@ -15,6 +15,8 @@ PERMISSIONS: dict[str, str] = {
     "users.reset_password": "Reset hasła / OTP",
     "settings.manage": "Zarządzanie polityką haseł i sesją",
     "security.incidents": "Przegląd incydentów (CAPTCHA/boty/honeytokeny) i odblokowywanie",
+    "audit.view": "Przeglądanie i eksport dziennika zdarzeń bezpieczeństwa (tylko odczyt)",
+    "audit.verify": "Weryfikacja integralności dziennika zdarzeń",
 }
 
 ROLES: dict[str, str] = {

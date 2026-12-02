@@ -12,6 +12,7 @@ from flask import (
     url_for,
 )
 
+from app.audit import RESULT_FAILURE, RESULT_SUCCESS, log_event
 from app.auth.service import authenticate, mark_successful_login
 from app.auth.session_utils import (
     authenticated_via_otp,
@@ -106,6 +107,12 @@ def login():
     ip_remaining = ip_lock_remaining(client_ip)
     if ip_remaining is not None:
         lock_info = {"scope": "ip", "seconds": ip_remaining}
+        if request.method == "POST":
+            log_event(
+                "login_blocked", RESULT_FAILURE,
+                f"Próba logowania z zablokowanego adresu IP (jeszcze {ip_remaining} s)",
+                user=request.form.get("login", "")[:64] or "anonymous",
+            )
     elif form.validate_on_submit():
         honeypot_value = (form.honeypot.data or "").strip()
         if honeypot_value:
@@ -118,6 +125,11 @@ def login():
             error = current_app.config["LOGIN_ERROR_MESSAGE"]
         elif captcha_enabled() and not verify_login_captcha(form.captcha_answer.data):
             register_ip_failure(client_ip)
+            log_event(
+                "captcha_failure", RESULT_FAILURE,
+                "Nieprawidłowa odpowiedź CAPTCHA przy logowaniu",
+                user=(form.login.data or "").strip() or "anonymous",
+            )
             error = "Nieprawidłowa odpowiedź CAPTCHA. Spróbuj ponownie."
         else:
             result = authenticate(form.login.data, form.password.data)
@@ -130,6 +142,10 @@ def login():
 
                 login_user(result.user)
                 mark_successful_login(result.user)
+                log_event(
+                    "login_success", RESULT_SUCCESS, "Zalogowano loginem i hasłem",
+                    user=result.user.login,
+                )
                 if result.user.must_change_password:
                     flash("Musisz ustawić nowe hasło przed dalszą pracą.", "info")
                     return redirect(url_for("auth.change_password"))
@@ -170,12 +186,20 @@ def totp_challenge():
             clear_pending_totp()
             login_user(pending)
             mark_successful_login(pending)
+            log_event(
+                "login_success", RESULT_SUCCESS, "Zalogowano hasłem i kodem TOTP",
+                user=pending.login,
+            )
             if pending.must_change_password:
                 flash("Musisz ustawić nowe hasło przed dalszą pracą.", "info")
                 return redirect(url_for("auth.change_password"))
             flash("Zalogowano pomyślnie.", "success")
             return redirect(url_for("auth.dashboard"))
         error = result.error or "Nieprawidłowy kod TOTP."
+        log_event(
+            "totp_failure", RESULT_FAILURE, "Nieudane logowanie: błędny kod TOTP",
+            user=pending.login,
+        )
 
     return render_template(
         "auth/totp_challenge.html",
@@ -208,12 +232,21 @@ def otp_login():
             clear_pending_totp()
             login_user(result.user, via_otp=True)
             mark_successful_login(result.user)
+            log_event(
+                "login_success", RESULT_SUCCESS, "Zalogowano kodem jednorazowym (OTP)",
+                user=result.user.login,
+            )
             flash(
                 "Zalogowano kodem jednorazowym. Ustaw nowe hasło, aby kontynuować.",
                 "info",
             )
             return redirect(url_for("auth.change_password"))
         error = result.error
+        log_event(
+            "login_failure", RESULT_FAILURE,
+            "Nieudane logowanie kodem jednorazowym (OTP)",
+            user=(form.login.data or "").strip() or "anonymous",
+        )
 
     return render_template("auth/otp_login.html", form=form, error=error)
 
@@ -221,6 +254,7 @@ def otp_login():
 @bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
+    log_event("logout", RESULT_SUCCESS, "Wylogowanie użytkownika")
     logout_user()
     flash("Wylogowano.", "info")
     return redirect(url_for("auth.login"))
@@ -257,8 +291,16 @@ def change_password():
         captcha_token = request.form.get("cf-turnstile-response", "")
         if not verify_turnstile(captcha_token, request.remote_addr):
             errors = ["Potwierdź, że nie jesteś botem (CAPTCHA)."]
+            log_event(
+                "password_change", RESULT_FAILURE,
+                "Zmiana hasła odrzucona: CAPTCHA niezaliczona",
+            )
         elif not via_otp and not (form.current_password.data or "").strip():
             errors = ["Podaj obecne hasło."]
+            log_event(
+                "password_change", RESULT_FAILURE,
+                "Zmiana hasła odrzucona: brak obecnego hasła",
+            )
         else:
             result = perform_password_change(
                 user,
@@ -269,10 +311,19 @@ def change_password():
             )
             if result.ok:
                 clear_otp_auth_flag()
+                log_event(
+                    "password_change", RESULT_SUCCESS,
+                    "Hasło zmienione (po resecie/OTP)" if via_otp
+                    else "Hasło zmienione przez użytkownika",
+                )
                 flash("Hasło zostało zmienione.", "success")
                 return redirect(url_for("auth.dashboard"))
             errors = result.errors
             hints = result.hints
+            log_event(
+                "password_change", RESULT_FAILURE,
+                "Zmiana hasła odrzucona: " + " | ".join(result.errors),
+            )
 
     return render_template(
         "auth/change_password.html",
@@ -353,6 +404,10 @@ def totp_settings():
                 flash("Brak trwającej konfiguracji. Rozpocznij ponownie.", "error")
                 return redirect(url_for("auth.totp_settings"))
             result = enable_totp(user, secret, setup_form.code.data)
+            log_event(
+                "totp_enable", RESULT_SUCCESS if result.ok else RESULT_FAILURE,
+                "Włączono TOTP" if result.ok else "Nieudana aktywacja TOTP (błędny kod)",
+            )
             if result.ok:
                 session.pop("totp_setup_secret", None)
                 flash("TOTP włączone. Przy następnym logowaniu wymagany będzie kod.", "success")
@@ -364,6 +419,11 @@ def totp_settings():
                 user,
                 password=disable_form.password.data or "",
                 code=disable_form.code.data or "",
+            )
+            log_event(
+                "totp_disable", RESULT_SUCCESS if result.ok else RESULT_FAILURE,
+                "Wyłączono TOTP" if result.ok
+                else "Nieudane wyłączenie TOTP (błędne hasło lub kod)",
             )
             if result.ok:
                 session.pop("totp_setup_secret", None)

@@ -25,3 +25,10 @@ Limit logowań, blokada konta/IP, CAPTCHA, Cloudflare Turnstile przy zmianie has
 honeypot, honeytokeny. Panel: Administracja → Incydenty.
 
 Test: `python scripts/bot_login_simulation.py` (serwer musi działać).
+
+## Dziennik zdarzeń
+
+Zdarzenia zapisuję do `instance/logs/security_log.json` (SHA3-256 w polu `hash`),
+alerty (konto-pułapka, 5 nieudanych logowań) idą e-mailem. Panel: Dziennik.
+
+Test: `python -m pytest scripts/test_audit.py`.

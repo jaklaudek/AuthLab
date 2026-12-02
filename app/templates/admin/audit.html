@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Dziennik zdarzeń — {{ app_name }}{% endblock %}
+{% block content %}
+<section class="panel wide audit-panel">
+  <div class="panel-head">
+    <div>
+      <h1>Dziennik zdarzeń bezpieczeństwa</h1>
+      <p class="lead">
+        Tylko do odczytu. Integralność: {{ algorithm }} każdego wpisu (pole <code>hash</code>),
+        numeracja <code>seq</code> wykrywa usunięcia. Czas w UTC.
+      </p>
+    </div>
+    <div class="actions">
+      <a class="btn btn-muted" href="{{ url_for('admin.users') }}">Wróć</a>
+    </div>
+  </div>
+
+  {% if verification is not none %}
+    {% if verification.ok %}
+    <div class="verify-box verify-ok" role="status">
+      <strong>Dziennik nienaruszony.</strong>
+      Sprawdzono {{ verification.checked }} wpisów ({{ verification.algorithm }}, numeracja, plik kontrolny)
+      — {{ verification.verified_at }}.
+    </div>
+    {% else %}
+    <div class="verify-box verify-bad" role="alert">
+      <strong>Wykryto ingerencję w dziennik.</strong>
+      Sprawdzono {{ verification.checked }} wpisów, problemów: {{ verification.issues|length }}
+      — {{ verification.verified_at }}.
+      <ul>
+        {% for issue in verification.issues %}
+        <li>
+          <code>{{ issue.kind }}</code>
+          {% if issue.seq is not none %}· wpis seq={{ issue.seq }}{% endif %}
+          {% if issue.line is not none %}· linia {{ issue.line }}{% endif %}
+          — {{ issue.message }}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  {% endif %}
+
+  <form method="get" action="{{ url_for('audit.index') }}" class="filter-form">
+    <div class="filter-grid">
+      <div>
+        <label for="f_user">Użytkownik</label>
+        <input type="text" id="f_user" name="user" value="{{ filters.user }}" maxlength="64" placeholder="fragment loginu">
+      </div>
+      <div>
+        <label for="f_action">Typ zdarzenia</label>
+        <select id="f_action" name="action">
+          <option value="">— wszystkie —</option>
+          {% for code, label in event_types.items() %}
+          <option value="{{ code }}" {% if filters.action == code %}selected{% endif %}>{{ code }} — {{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f_result">Wynik</label>
+        <select id="f_result" name="result">
+          <option value="">— dowolny —</option>
+          <option value="success" {% if filters.result == 'success' %}selected{% endif %}>success</option>
+          <option value="failure" {% if filters.result == 'failure' %}selected{% endif %}>failure</option>
+        </select>
+      </div>
+      <div>
+        <label for="f_from">Data od (UTC)</label>
+        <input type="date" id="f_from" name="date_from" value="{{ filters.date_from }}">
+      </div>
+      <div>
+        <label for="f_to">Data do (UTC)</label>
+        <input type="date" id="f_to" name="date_to" value="{{ filters.date_to }}">
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Filtruj</button>
+      <a class="btn btn-muted" href="{{ url_for('audit.index') }}">Wyczyść</a>
+    </div>
+  </form>
+
+  <div class="audit-tools">
+    <form method="post" action="{{ url_for('audit.export') }}" class="inline-tools">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% for key, value in filters.items() %}
+        {% if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+      {% endfor %}
+      <button type="submit" name="format" value="csv" class="btn btn-muted">Eksportuj CSV</button>
+      <button type="submit" name="format" value="json" class="btn btn-muted">Eksportuj JSON</button>
+      <span class="incident-meta">(eksport obejmuje bieżący filtr — {{ total }} wpisów)</span>
+    </form>
+    {% if current_user.has_permission('audit.verify') %}
+    <form method="post" action="{{ url_for('audit.verify') }}" class="inline-tools">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary">Weryfikuj integralność dziennika</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <p class="incident-meta">Wpisów: {{ total }} · strona {{ page }} z {{ pages }}</p>
+  <div class="table-wrap">
+    <table class="data-table audit-table">
+      <thead>
+        <tr>
+          <th>#</th><th>Czas (UTC)</th><th>Użytkownik</th><th>IP</th>
+          <th>Zdarzenie</th><th>Opis</th><th>Wynik</th><th>Hash ({{ algorithm }})</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        <tr class="{% if e.action == 'alert' %}row-alert{% elif e.result == 'failure' %}row-fail{% endif %}">
+          <td>{{ e.seq }}</td>
+          <td>{{ e.timestamp }}</td>
+          <td>{{ e.user }}</td>
+          <td>{{ e.ip }}</td>
+          <td><code>{{ e.action }}</code></td>
+          <td class="wrap">{{ e.description }}</td>
+          <td>{{ e.result }}</td>
+          <td class="hash" title="{{ e.hash }}">{{ e.hash[:16] }}…</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="incident-meta">Brak wpisów dla wybranych filtrów.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pages > 1 %}
+  <div class="actions pager">
+    {% if page > 1 %}
+      <a class="btn btn-muted" href="{{ url_for('audit.index', page=page-1, **query) }}">← Nowsze</a>
+    {% endif %}
+    {% if page < pages %}
+      <a class="btn btn-muted" href="{{ url_for('audit.index', page=page+1, **query) }}">Starsze →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

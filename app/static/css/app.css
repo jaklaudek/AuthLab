@@ -384,3 +384,57 @@ input:focus {
   .topbar { flex-direction: column; align-items: flex-start; }
   .meta div { grid-template-columns: 1fr; }
 }
+
+/* --- dziennik zdarzeń (moduł 3) --- */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+select,
+input[type="date"] {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  background: #fbfcfd;
+}
+
+.audit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: center;
+  margin: 1rem 0 0.5rem;
+}
+
+.inline-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.audit-table td.hash {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.audit-table code { font-size: 0.85rem; }
+.audit-table tr.row-fail td { background: #fdf3f3; }
+.audit-table tr.row-alert td { background: #fff3d6; font-weight: 600; }
+
+.verify-box {
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  margin: 0.5rem 0 1rem;
+  border: 1px solid;
+}
+.verify-ok { background: #e8f5ec; border-color: #9ccfae; color: var(--ok); }
+.verify-bad { background: #fdecec; border-color: #e3a1a1; color: var(--danger); }
+.verify-box ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.pager { margin-top: 1rem; }
+.container:has(.audit-panel) { width: min(1320px, calc(100% - 2rem)); }

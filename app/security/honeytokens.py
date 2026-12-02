@@ -13,6 +13,13 @@ from app.passwords.hashing import hash_password
 
 HONEYTOKEN_LOGIN = "svc-backup-sync"
 
+# mapuję typ canary na typ zdarzenia w dzienniku
+_AUDIT_ACTIONS = {
+    "honeytoken_account": "honeytoken_login",
+    "honeytoken_document": "honeytoken_download",
+    "honeypot": "honeypot_filled",
+}
+
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -49,6 +56,16 @@ def trigger_canary(token_type: str, *, token_name: str, details: str = "") -> Ca
     )
     db.session.add(event)
     db.session.commit()
+
+    from app.audit import RESULT_FAILURE, log_event
+
+    audit_action = _AUDIT_ACTIONS.get(token_type, "canarytoken_webhook")
+    log_event(
+        audit_action,
+        RESULT_FAILURE,
+        f"{token_type}/{token_name}: {details}" if details else f"{token_type}/{token_name}",
+        user=token_name if token_type in ("honeytoken_account", "canarytoken") else None,
+    )
     _notify(event)
     return event
 
