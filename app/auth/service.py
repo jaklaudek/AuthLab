@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from app.audit import RESULT_FAILURE, RESULT_SUCCESS, log_event
 from app.auth.constants import DUMMY_PASSWORD_HASH
 from app.extensions import db
 from app.models import User
@@ -59,23 +60,44 @@ def authenticate(login: str, password: str) -> AuthResult:
 
     if user is None:
         verify_password(DUMMY_PASSWORD_HASH, password or "")
+        log_event("login_failure", RESULT_FAILURE, "Nieudane logowanie: nieznany login", user=normalized)
         return AuthResult(ok=False)
 
     if not user.is_active:
         verify_password(DUMMY_PASSWORD_HASH, password or "")
+        log_event(
+            "login_failure", RESULT_FAILURE,
+            "Nieudane logowanie: konto zablokowane przez administratora", user=normalized,
+        )
         return AuthResult(ok=False)
 
     lock_remaining = check_and_clear_account_lock(user)
     if lock_remaining is not None:
         db.session.commit()
         verify_password(DUMMY_PASSWORD_HASH, password or "")
+        log_event(
+            "login_blocked", RESULT_FAILURE,
+            f"Próba logowania na konto zablokowane po nieudanych próbach (jeszcze {lock_remaining} s)",
+            user=normalized,
+        )
         return AuthResult(ok=False, locked=True, lock_seconds_remaining=lock_remaining)
 
     if not verify_password(user.password_hash, password or ""):
         register_account_failure(user)
         db.session.commit()
+        log_event(
+            "login_failure", RESULT_FAILURE,
+            f"Nieudane logowanie: błędne hasło (próba {user.failed_login_count})",
+            user=normalized,
+        )
         remaining = check_and_clear_account_lock(user)
         if remaining is not None:
+            log_event(
+                "account_locked", RESULT_SUCCESS,
+                f"Konto zablokowane na {remaining // 60 + (1 if remaining % 60 else 0)} min "
+                f"po {user.failed_login_count} nieudanych próbach",
+                user=normalized,
+            )
             return AuthResult(ok=False, locked=True, lock_seconds_remaining=remaining)
         return AuthResult(ok=False)
 

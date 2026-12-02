@@ -12,3 +12,8 @@ instance/
 .DS_Store
 Thumbs.db
 *.pdf
+docs/
+outbox/
+logs/
+*.bak
+.coverage

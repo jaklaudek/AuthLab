@@ -74,7 +74,17 @@ def register_ip_failure(ip: str) -> None:
             row.locked_until = None
         row.failed_count += 1
         if row.failed_count >= ip_attempt_limit():
+            newly_locked = lock_expired
             row.locked_until = now + window
+            if newly_locked:
+                db.session.commit()
+                from app.audit import RESULT_SUCCESS, log_event
+
+                log_event(
+                    "ip_locked", RESULT_SUCCESS,
+                    f"Adres IP zablokowany na {ip_lockout_minutes()} min po {row.failed_count} nieudanych próbach",
+                    user="-", ip=ip,
+                )
     db.session.commit()
 
 
